@@ -1,0 +1,16 @@
+# faktury.specai.cz – veřejný generátor faktur (statické soubory, žádná data na serveru).
+#   větev `test` → Worker `faktury-test` (pískoviště)  – deploy příkaz: npx wrangler deploy --env test
+#   větev `main` → Worker `faktury` (ostrý provoz)     – deploy příkaz: npx wrangler deploy --env=""
+name = "faktury"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "faktury.specai.cz", custom_domain = true }]
+rules = [{ type = "Text", globs = ["**/*.html", "**/*.txt"], fallthrough = true }]
+
+[env.test]
+name = "faktury-test"
+workers_dev = true
+preview_urls = false
+routes = []

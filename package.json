@@ -1,0 +1,18 @@
+{
+  "name": "specai-faktury",
+  "version": "1.0.0",
+  "description": "faktury.specai.cz – veřejný generátor faktur v prohlížeči",
+  "directories": {
+    "lib": "lib",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "bash tests/run.sh",
+    "dev": "wrangler dev --local"
+  },
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.165.0",
+    "pdfmake": "0.2.20"
+  }
+}

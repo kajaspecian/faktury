@@ -1,0 +1,252 @@
+// Generátor faktur SpecAI – běží celý v prohlížeči. Nic se neodesílá na server.
+// Údaje dodavatele a číslování se ukládají do localStorage tohoto prohlížeče.
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const KEY = "specai.faktury.v1";
+  const SUPPLIER = ["s_name", "s_ico", "s_dic", "s_street", "s_zip", "s_city", "s_account", "s_iban", "s_email", "s_phone", "s_register"];
+  const RATES = [21, 12, 0];
+
+  /* ---------- čísla a data ---------- */
+  const nf2 = new Intl.NumberFormat("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nfq = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 3 });
+  const money = (hal) => nf2.format(hal / 100) + " Kč";
+  const num = (v) => { const n = Number(String(v ?? "").replace(/\s| /g, "").replace(",", ".")); return isFinite(n) ? n : NaN; };
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const czDate = (s) => { if (!s) return ""; const [y, m, d] = s.split("-"); return `${Number(d)}. ${Number(m)}. ${y}`; };
+  const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
+  const roundHal = (x) => Math.round(x + Number.EPSILON * Math.sign(x)); // haléře, matematicky
+
+  // IČO: kontrolní součet (mod 11)
+  function icoOk(v) {
+    if (!v) return true;
+    if (!/^\d{8}$/.test(v)) return false;
+    let s = 0; for (let i = 0; i < 7; i++) s += Number(v[i]) * (8 - i);
+    const c = (11 - (s % 11)) % 10;
+    return c === Number(v[7]);
+  }
+
+  /* ---------- úložiště ---------- */
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } }
+  function store(patch) { try { localStorage.setItem(KEY, JSON.stringify({ ...load(), ...patch })); } catch { /* soukromé okno */ } }
+  function saveSupplier() {
+    store({ supplier: Object.fromEntries(SUPPLIER.map((k) => [k, $(k).value.trim()])), vat: $("s_vat").checked });
+  }
+
+  /* ---------- číslování ---------- */
+  function suggestNumber() {
+    const y = new Date().getFullYear();
+    const st = load();
+    const seq = st.year === y ? (st.seq || 0) + 1 : 1;
+    return `${y}${String(seq).padStart(3, "0")}`;
+  }
+  function commitNumber(numStr) {
+    const y = new Date().getFullYear();
+    const m = String(numStr).match(/^(\d{4})(\d{1,6})$/);
+    if (m && Number(m[1]) === y) { const st = load(); store({ year: y, seq: Math.max(st.year === y ? st.seq || 0 : 0, Number(m[2])) }); }
+  }
+
+  /* ---------- položky ---------- */
+  const tbody = $("items");
+  function addItem(it = {}) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="desc"><input data-k="desc" placeholder="Popis služby nebo zboží" aria-label="Popis"></td>
+      <td><input data-k="qty" class="num" inputmode="decimal" value="1" aria-label="Množství"></td>
+      <td><input data-k="unit" placeholder="ks" aria-label="Jednotka"></td>
+      <td><input data-k="price" class="num" inputmode="decimal" placeholder="0" aria-label="Cena za jednotku"></td>
+      <td class="vatonly"><select data-k="rate" aria-label="Sazba DPH">${RATES.map((r) => `<option value="${r}">${r} %</option>`).join("")}</select></td>
+      <td class="amt num"></td>
+      <td><button class="del" type="button" title="Odebrat položku" aria-label="Odebrat položku">×</button></td>`;
+    for (const [k, v] of Object.entries(it)) { const el = tr.querySelector(`[data-k="${k}"]`); if (el) el.value = v; }
+    tbody.appendChild(tr);
+    refresh();
+    return tr;
+  }
+  function items() {
+    return [...tbody.querySelectorAll("tr")].map((tr) => {
+      const g = (k) => tr.querySelector(`[data-k="${k}"]`).value;
+      return { tr, desc: g("desc").trim(), qty: num(g("qty")), unit: g("unit").trim(), price: num(g("price")), rate: Number(g("rate")) };
+    });
+  }
+
+  /* ---------- výpočet ---------- */
+  function compute() {
+    const vat = $("s_vat").checked;
+    const rows = items().filter((r) => r.desc || isFinite(r.price));
+    const lines = rows.map((r) => {
+      const base = isFinite(r.qty) && isFinite(r.price) ? roundHal(r.qty * r.price * 100) : 0;
+      return { ...r, base, rate: vat ? r.rate : 0 };
+    });
+    const byRate = {};
+    for (const l of lines) { byRate[l.rate] = (byRate[l.rate] || 0) + l.base; }
+    const recap = vat ? RATES.filter((r) => byRate[r] !== undefined).map((r) => ({ rate: r, base: byRate[r], tax: roundHal(byRate[r] * r / 100) })) : [];
+    const base = lines.reduce((a, l) => a + l.base, 0);
+    const tax = recap.reduce((a, x) => a + x.tax, 0);
+    return { vat, lines, recap, base, tax, total: base + tax };
+  }
+
+  function refresh() {
+    const vat = $("s_vat").checked;
+    document.querySelectorAll(".vatonly").forEach((el) => el.classList.toggle("hidden", !vat));
+    $("duzpBox").classList.toggle("hidden", !vat);
+    const c = compute();
+    for (const r of items()) {
+      const b = isFinite(r.qty) && isFinite(r.price) ? roundHal(r.qty * r.price * 100) : 0;
+      r.tr.querySelector(".amt").textContent = b ? money(b) : "";
+    }
+    $("sum").innerHTML = (vat
+      ? `<span class="t">Základ</span><span class="v">${money(c.base)}</span>` + c.recap.filter((x) => x.rate > 0).map((x) => `<span class="t">DPH ${x.rate} %</span><span class="v">${money(x.tax)}</span>`).join("")
+      : "") + `<span class="t total">Celkem k úhradě</span><span class="v total">${money(c.total)}</span>`;
+    for (const id of ["s_ico", "c_ico"]) $(id).classList.toggle("bad", !icoOk($(id).value.trim()));
+  }
+
+  /* ---------- kontrola před stažením ---------- */
+  function problems() {
+    const p = [];
+    const need = { s_name: "jméno dodavatele", s_street: "ulici dodavatele", s_city: "město dodavatele", c_name: "odběratele", i_number: "číslo faktury" };
+    for (const [id, what] of Object.entries(need)) if (!$(id).value.trim()) { p.push(what); $(id).classList.add("bad"); } else $(id).classList.remove("bad");
+    if (!icoOk($("s_ico").value.trim())) p.push("platné IČO dodavatele");
+    if (!icoOk($("c_ico").value.trim())) p.push("platné IČO odběratele");
+    const c = compute();
+    if (!c.lines.some((l) => l.desc && l.base)) p.push("aspoň jednu položku s popisem a cenou");
+    if (c.vat && !$("s_dic").value.trim()) p.push("DIČ (plátce DPH ho musí uvést)");
+    if (c.vat && !$("i_duzp").value) p.push("datum zdanitelného plnění");
+    return p;
+  }
+
+  /* ---------- PDF (pdfmake, písmo Roboto s češtinou) ---------- */
+  function party(title, pre) {
+    const v = (k) => $(pre + k).value.trim();
+    const lines = [{ text: title.toUpperCase(), style: "label" }, { text: v("name"), bold: true, fontSize: 11, margin: [0, 2, 0, 2] }];
+    if (v("street")) lines.push(v("street"));
+    if (v("zip") || v("city")) lines.push([v("zip"), v("city")].filter(Boolean).join(" "));
+    const ids = [];
+    if (v("ico")) ids.push("IČO: " + v("ico"));
+    if (v("dic")) ids.push("DIČ: " + v("dic"));
+    if (ids.length) lines.push({ text: ids.join("   "), margin: [0, 4, 0, 0] });
+    return lines;
+  }
+
+  function buildDoc() {
+    const c = compute();
+    const s = (k) => $(k).value.trim();
+    const title = c.vat ? "Faktura – daňový doklad" : "Faktura";
+    const pay = [
+      ["Datum vystavení", czDate(s("i_issued"))],
+      ...(c.vat ? [["Datum zdanitelného plnění", czDate(s("i_duzp"))]] : []),
+      ["Datum splatnosti", czDate(s("i_due"))],
+      ["Forma úhrady", s("i_pay")],
+      ...(s("s_account") ? [["Číslo účtu", s("s_account")]] : []),
+      ...(s("s_iban") ? [["IBAN", s("s_iban")]] : []),
+      ...(s("i_vs") ? [["Variabilní symbol", s("i_vs")]] : []),
+      ...(s("i_ks") ? [["Konstantní symbol", s("i_ks")]] : []),
+    ];
+    const head = c.vat
+      ? ["Popis", "Množství", "Cena/jedn. bez DPH", "DPH", "Základ"]
+      : ["Popis", "Množství", "Cena/jedn.", "Celkem"];
+    const body = [head.map((h, i) => ({ text: h, style: "th", alignment: i === 0 ? "left" : "right" }))];
+    for (const l of c.lines) {
+      if (!l.desc && !l.base) continue;
+      const q = isFinite(l.qty) ? nfq.format(l.qty) + (l.unit ? " " + l.unit : "") : "";
+      const row = [{ text: l.desc }, { text: q, alignment: "right" }, { text: isFinite(l.price) ? nf2.format(l.price) : "", alignment: "right" }];
+      if (c.vat) row.push({ text: l.rate + " %", alignment: "right" });
+      row.push({ text: nf2.format(l.base / 100), alignment: "right" });
+      body.push(row);
+    }
+    const sumRows = [];
+    if (c.vat) {
+      for (const x of c.recap) sumRows.push([`Základ ${x.rate} %`, money(x.base)], ...(x.rate > 0 ? [[`DPH ${x.rate} %`, money(x.tax)]] : []));
+    }
+    const contact = [s("s_email"), s("s_phone")].filter(Boolean).join("   ");
+    return {
+      pageSize: "A4", pageMargins: [48, 48, 48, 60],
+      info: { title: `${title} ${s("i_number")}`, author: s("s_name"), creator: "faktury.specai.cz" },
+      defaultStyle: { font: "Roboto", fontSize: 9.5, lineHeight: 1.25, color: "#1b1c1f" },
+      styles: {
+        label: { fontSize: 7.5, color: "#6b6f76", characterSpacing: 0.6 },
+        th: { fontSize: 7.5, color: "#6b6f76", characterSpacing: 0.4, margin: [0, 0, 0, 2] },
+      },
+      footer: (page, pages) => ({
+        columns: [
+          { text: "Vytvořeno zdarma na faktury.specai.cz", fontSize: 7, color: "#9a9ea5" },
+          { text: `${page} / ${pages}`, alignment: "right", fontSize: 7, color: "#9a9ea5" },
+        ], margin: [48, 20, 48, 0],
+      }),
+      content: [
+        { columns: [
+          { text: title, fontSize: 20, bold: true },
+          { stack: [{ text: "ČÍSLO", style: "label", alignment: "right" }, { text: s("i_number"), fontSize: 16, bold: true, alignment: "right" }], width: 160 },
+        ] },
+        { canvas: [{ type: "line", x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 1, lineColor: "#1b1c1f" }], margin: [0, 10, 0, 16] },
+        { columns: [{ stack: party("Dodavatel", "s_"), width: "*" }, { stack: party("Odběratel", "c_"), width: "*" }], columnGap: 32 },
+        ...(s("s_register") ? [{ text: s("s_register"), fontSize: 8, color: "#6b6f76", margin: [0, 6, 0, 0] }] : []),
+        ...(!c.vat ? [{ text: "Nejsem plátce DPH.", fontSize: 8.5, margin: [0, 4, 0, 0] }] : []),
+        { table: { widths: ["auto", "*"], body: pay.map(([a, b]) => [{ text: a, color: "#6b6f76" }, { text: b, bold: a === "Datum splatnosti" || a === "Variabilní symbol" }]) },
+          layout: "noBorders", margin: [0, 18, 0, 18] },
+        { table: { headerRows: 1, widths: c.vat ? ["*", 70, 80, 36, 80] : ["*", 70, 80, 90], body },
+          layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i) => (i === 1 ? "#1b1c1f" : "#c9ccd1"), paddingTop: () => 5, paddingBottom: () => 5, paddingLeft: (i) => (i === 0 ? 0 : 6), paddingRight: (i, n) => (i === n.table.widths.length - 1 ? 0 : 6) } },
+        { columns: [{ text: "", width: "*" }, { width: 230, table: { widths: ["*", "auto"], body: [
+          ...sumRows.map(([a, b]) => [{ text: a, color: "#6b6f76" }, { text: b, alignment: "right" }]),
+          [{ text: "Celkem k úhradě", bold: true, fontSize: 12, margin: [0, 4, 0, 0] }, { text: money(c.total), bold: true, fontSize: 12, alignment: "right", margin: [0, 4, 0, 0] }],
+        ] }, layout: { hLineWidth: (i, n) => (i === n.table.body.length - 1 ? 0.8 : 0), vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0 } }], margin: [0, 12, 0, 0] },
+        ...(s("i_note") ? [{ text: s("i_note"), margin: [0, 24, 0, 0] }] : []),
+        ...(contact ? [{ text: "Kontakt: " + contact, fontSize: 8, color: "#6b6f76", margin: [0, 24, 0, 0] }] : []),
+      ],
+    };
+  }
+
+  function fileName() {
+    const n = $("i_number").value.trim().replace(/[^\w.-]+/g, "_") || "faktura";
+    const who = $("c_name").value.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w]+/g, "_").replace(/^_|_$/g, "").slice(0, 30);
+    return `Faktura_${n}${who ? "_" + who : ""}.pdf`;
+  }
+
+  function msg(text, kind = "") { $("msg").textContent = text; $("msg").className = "msg" + (kind ? " " + kind : ""); }
+
+  function download() {
+    const p = problems();
+    if (p.length) { msg("Doplňte prosím: " + p.join(", ") + ".", "err"); return; }
+    if (!window.pdfMake) { msg("Knihovna pro PDF se nenačetla. Obnovte stránku.", "err"); return; }
+    saveSupplier();
+    commitNumber($("i_number").value.trim());
+    window.pdfMake.createPdf(buildDoc()).download(fileName());
+    msg("Faktura je stažená. Zkontrolujte ji, než ji odešlete.", "ok");
+  }
+
+  function newInvoice() {
+    const today = iso(new Date());
+    $("i_number").value = suggestNumber();
+    $("i_vs").value = $("i_number").value.replace(/\D/g, "").slice(-10);
+    $("i_issued").value = today; $("i_duzp").value = today; $("i_due").value = addDays(today, 14);
+    for (const k of ["c_name", "c_ico", "c_dic", "c_street", "c_zip", "c_city", "i_note", "i_ks"]) $(k).value = "";
+    tbody.innerHTML = ""; addItem();
+    msg("");
+  }
+
+  /* ---------- start ---------- */
+  const st = load();
+  for (const k of SUPPLIER) if (st.supplier && st.supplier[k]) $(k).value = st.supplier[k];
+  $("s_vat").checked = !!st.vat;
+  newInvoice();
+
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "i_number") $("i_vs").value = e.target.value.replace(/\D/g, "").slice(-10);
+    if (e.target.id === "i_issued" && $("i_issued").value) { $("i_duzp").value = $("i_issued").value; $("i_due").value = addDays($("i_issued").value, 14); }
+    if (SUPPLIER.includes(e.target.id) || e.target.id === "s_vat") saveSupplier();
+    refresh();
+  });
+  $("s_vat").addEventListener("change", () => { saveSupplier(); refresh(); });
+  tbody.addEventListener("click", (e) => { if (e.target.closest(".del")) { e.target.closest("tr").remove(); if (!tbody.children.length) addItem(); refresh(); } });
+  $("addItem").addEventListener("click", () => addItem().querySelector("input").focus());
+  $("download").addEventListener("click", download);
+  $("next").addEventListener("click", newInvoice);
+  $("forget").addEventListener("click", () => {
+    try { localStorage.removeItem(KEY); } catch { /* ignorovat */ }
+    for (const k of SUPPLIER) $(k).value = ""; $("s_vat").checked = false; newInvoice(); refresh();
+    msg("Uložené údaje jsou z tohoto prohlížeče smazané.", "ok");
+  });
+
+  // pro testy
+  window.__faktury = { compute, icoOk, buildDoc };
+})();

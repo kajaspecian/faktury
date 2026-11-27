@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generátor faktur zdarma · SpecAI</title>
+<meta name="description" content="Vystavte fakturu v PDF zdarma a bez registrace. Plátce i neplátce DPH. Vaše údaje zůstávají jen ve vašem prohlížeči.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' fill='%230B0C0E'/%3E%3Cpath d='M2 12V2h10M26 2h10v10M36 26v10H26M12 36H2V26' fill='none' stroke='%23EDEEF0' stroke-width='2.5'/%3E%3Crect x='13' y='13' width='12' height='12' fill='%23D4FF3A'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://ucet.specai.cz/kit/v1/specai.css">
+<style>
+  /* SpecAI „Hledáček“: tmavé pozadí, rohy 2 px, bez stínů a přechodů, jedno limetkové tlačítko */
+  :root {
+    --bg: #0B0C0E; --card: #15171B; --ink: #EDEEF0; --muted: #A3A8B0; --line: #2A2D33;
+    --lime: #D4FF3A; --on-lime: #0B0C0E; --ok: #3DDC97; --warn: #FFB020; --err: #FF5A4E; --r: 2px; color-scheme: dark;
+    --display: "SpecAI Display", system-ui, sans-serif; --text: "SpecAI Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "SpecAI Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; }
+  a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line); }
+  header.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--display); font-stretch: 120%; font-weight: 700; font-size: 17px; }
+  .brand small { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--muted); font-stretch: 100%; }
+  .top .btn { font-size: 13px; padding: 7px 12px; }
+  h1 { font-family: var(--display); font-stretch: 115%; font-weight: 700; font-size: 34px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 6px; max-width: 64ch; }
+  .privacy { font: 12px var(--mono); color: var(--muted); margin: 0 0 24px; }
+  .privacy b { color: var(--ok); font-weight: 400; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px; margin-bottom: 16px; }
+  .card h2 { font-family: var(--display); font-stretch: 115%; font-size: 19px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .card .sub { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--ink); border-radius: var(--r); font: 500 13px var(--mono); flex: none; font-stretch: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 14px; }
+  .s2 { grid-column: span 2; } .s4 { grid-column: span 4; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } .s4 { grid-column: span 2; } }
+  @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } .s2, .s4 { grid-column: span 1; } }
+  label { display: block; font: 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
+  input, select, textarea { width: 100%; font: 15px var(--text); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 9px 11px; color-scheme: dark; }
+  textarea { resize: vertical; min-height: 64px; }
+  input.bad { border-color: var(--err); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 14px; font: 15px var(--text); text-transform: none; letter-spacing: 0; color: var(--ink); cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--lime); }
+  .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .warn { color: var(--warn); }
+  button, .btn { font: 600 14px var(--text); border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: var(--r); padding: 10px 16px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  button:hover, .btn:hover { border-color: var(--ink); }
+  button.primary { background: var(--lime); color: var(--on-lime); border-color: var(--lime); }
+  button.link { border: 0; padding: 0; font-weight: 400; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font: 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 400; text-align: left; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 6px 6px 0; vertical-align: top; }
+  td input, td select { padding: 7px 9px; }
+  td select[data-k="rate"] { min-width: 84px; }
+  td input[data-k="qty"] { min-width: 64px; } td input[data-k="unit"] { min-width: 52px; } td input[data-k="price"] { min-width: 96px; }
+  .num { text-align: right; }
+  td.amt { font: 14px var(--mono); padding-top: 14px; white-space: nowrap; }
+  .del { border: 0; padding: 8px 4px; color: var(--muted); font-size: 18px; line-height: 1; }
+  .del:hover { color: var(--err); }
+  @media (max-width: 720px) {
+    .items thead { display: none; }
+    .items tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; border-bottom: 1px solid var(--line); padding: 10px 0; }
+    .items td { padding: 0; } .items td.desc { grid-column: span 3; } .items td.amt { padding-top: 8px; }
+  }
+  .sum { display: grid; grid-template-columns: 1fr auto; gap: 6px 24px; max-width: 420px; margin: 18px 0 0 auto; font: 15px var(--mono); }
+  .sum .t { color: var(--muted); } .sum .v { text-align: right; }
+  .sum .total { font: 700 22px var(--display); font-stretch: 110%; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
+  .msg { font-size: 14px; min-height: 1.4em; }
+  .msg.err { color: var(--err); } .msg.ok { color: var(--ok); }
+  .ad { border: 1px solid var(--ink); border-radius: var(--r); padding: 26px; margin-top: 40px; display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center; }
+  .ad h2 { font-family: var(--display); font-stretch: 115%; font-size: 22px; margin: 0 0 8px; }
+  .ad p { margin: 0; color: var(--muted); max-width: 60ch; }
+  .ad ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+  @media (max-width: 640px) { .ad { grid-template-columns: 1fr; } }
+  footer { margin-top: 28px; font: 12px var(--mono); color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="brand" href="https://specai.cz/" title="SpecAI – web"><svg viewBox="0 0 38 38" width="28" height="28" aria-hidden="true"><path d="M2 12V2h10M26 2h10v10M36 26v10H26M12 36H2V26" fill="none" stroke="#EDEEF0" stroke-width="2.5"/><rect x="13" y="13" width="12" height="12" fill="#D4FF3A"/></svg><span>SpecAI <small>faktury</small></span></a>
+    <a class="btn" href="https://specai.cz/#kontakt">Chci to pro svou firmu</a>
+  </header>
+
+  <h1>Faktura do minuty, zdarma</h1>
+  <p class="lead">Vyplňte údaje a stáhněte fakturu v PDF. Pro plátce i neplátce DPH. Bez registrace.</p>
+  <p class="privacy"><b>●</b> Údaje se neodesílají na žádný server. Zůstávají jen ve vašem prohlížeči.</p>
+
+  <section class="card">
+    <h2><span class="step">1</span> Dodavatel (vy)</h2>
+    <p class="sub">Uloží se v tomto prohlížeči, příště je nemusíte vyplňovat.</p>
+    <div class="grid">
+      <div class="s2"><label for="s_name">Jméno / název firmy *</label><input id="s_name" autocomplete="organization"></div>
+      <div><label for="s_ico">IČO</label><input id="s_ico" inputmode="numeric" maxlength="8"></div>
+      <div><label for="s_dic">DIČ</label><input id="s_dic" placeholder="CZ12345678"></div>
+      <div class="s2"><label for="s_street">Ulice a číslo *</label><input id="s_street" autocomplete="street-address"></div>
+      <div><label for="s_zip">PSČ</label><input id="s_zip" autocomplete="postal-code"></div>
+      <div><label for="s_city">Město *</label><input id="s_city" autocomplete="address-level2"></div>
+      <div class="s2"><label for="s_account">Číslo účtu</label><input id="s_account" placeholder="123456789/0100"></div>
+      <div class="s2"><label for="s_iban">IBAN (nepovinné)</label><input id="s_iban" placeholder="CZ65 0800 0000 1920 0014 5399"></div>
+      <div class="s2"><label for="s_email">E-mail</label><input id="s_email" type="email" autocomplete="email"></div>
+      <div class="s2"><label for="s_phone">Telefon</label><input id="s_phone" type="tel" autocomplete="tel"></div>
+      <div class="s4"><label for="s_register">Zápis v rejstříku</label><input id="s_register" placeholder="Fyzická osoba zapsaná v živnostenském rejstříku. / Zapsáno v OR u KS v Praze, oddíl C, vložka 12345"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="s_vat"> Jsem plátce DPH</label>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">2</span> Odběratel</h2>
+    <p class="sub">Komu fakturujete.</p>
+    <div class="grid">
+      <div class="s2"><label for="c_name">Jméno / název firmy *</label><input id="c_name"></div>
+      <div><label for="c_ico">IČO</label><input id="c_ico" inputmode="numeric" maxlength="8"></div>
+      <div><label for="c_dic">DIČ</label><input id="c_dic"></div>
+      <div class="s2"><label for="c_street">Ulice a číslo</label><input id="c_street"></div>
+      <div><label for="c_zip">PSČ</label><input id="c_zip"></div>
+      <div><label for="c_city">Město</label><input id="c_city"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">3</span> Faktura</h2>
+    <div class="grid">
+      <div><label for="i_number">Číslo faktury *</label><input id="i_number"></div>
+      <div><label for="i_vs">Variabilní symbol</label><input id="i_vs" inputmode="numeric" maxlength="10"></div>
+      <div><label for="i_issued">Datum vystavení</label><input id="i_issued" type="date"></div>
+      <div id="duzpBox"><label for="i_duzp">Datum zdan. plnění</label><input id="i_duzp" type="date"></div>
+      <div><label for="i_due">Splatnost</label><input id="i_due" type="date"></div>
+      <div><label for="i_pay">Forma úhrady</label><select id="i_pay"><option>Převodem</option><option>Hotově</option><option>Kartou</option><option>Dobírkou</option></select></div>
+      <div class="s2"><label for="i_ks">Konstantní symbol (nepovinné)</label><input id="i_ks" inputmode="numeric" maxlength="4"></div>
+      <div class="s4"><label for="i_note">Poznámka na faktuře (nepovinné)</label><textarea id="i_note" rows="2" placeholder="např. Fakturujeme vám za…"></textarea></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">4</span> Položky</h2>
+    <table class="items">
+      <thead><tr><th style="width:38%">Popis</th><th class="num">Množství</th><th>Jedn.</th><th class="num">Cena/jedn.<span class="vatonly"> bez&nbsp;DPH</span></th><th class="vatonly">DPH</th><th class="num">Celkem</th><th></th></tr></thead>
+      <tbody id="items"></tbody>
+    </table>
+    <div class="actions"><button id="addItem" type="button">+ Přidat položku</button></div>
+    <div class="sum" id="sum"></div>
+  </section>
+
+  <div class="actions">
+    <button class="primary" id="download" type="button">Stáhnout fakturu v PDF</button>
+    <button class="link" id="next" type="button">Nová faktura (další číslo)</button>
+    <button class="link" id="forget" type="button">Smazat moje uložené údaje</button>
+  </div>
+  <p class="msg" id="msg" role="status"></p>
+
+  <section class="ad" aria-labelledby="adh">
+    <div>
+      <h2 id="adh">Potřebujete víc než PDF?</h2>
+      <p>Tenhle generátor je ukázka. Pro firmy stavíme systémy na míru, které tu otravnou práci udělají za vás:</p>
+      <ul>
+        <li>evidence vydaných faktur a stavy plateb, upomínky po splatnosti</li>
+        <li>napojení na účetnictví (Money S3, Pohoda…) a na banku</li>
+        <li>objednávky, dodejky, přepisy schůzí, hlídání termínů a další</li>
+      </ul>
+    </div>
+    <a class="btn" href="https://specai.cz/#kontakt">Kontaktovat SpecAI →</a>
+  </section>
+
+  <footer><span>SpecAI · <a href="https://specai.cz/">specai.cz</a></span><span>Faktury vytvořené tímto nástrojem zkontrolujte. Za správnost údajů odpovídá vystavitel.</span></footer>
+</main>
+<script src="/lib/pdfmake.min.js" defer></script>
+<script src="/lib/vfs_fonts.js" defer></script>
+<script src="/app.js" defer></script>
+</body>
+</html>
