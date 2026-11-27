@@ -80,6 +80,25 @@ with sync_playwright() as p:
     check("PDF plátce: bez věty o neplátci", "Nejsem plátce" not in t)
     pg.screenshot(path=os.path.join(SHOTS, "01-faktury.png"), full_page=True)
 
+    # --- QR platba ---
+    f = "window.__faktury"
+    check("QR: číslo účtu → IBAN (19-2000145399/0800)", pg.evaluate(f + ".accountToIban('19-2000145399/0800')") == "CZ6508000000192000145399")
+    check("QR: neplatné číslo účtu se odmítne", pg.evaluate(f + ".accountToIban('124/0800')") is None)
+    check("QR: kontrola IBAN", pg.evaluate(f + ".ibanOk('CZ65 0800 0000 1920 0014 5399')") and not pg.evaluate(f + ".ibanOk('CZ66 0800 0000 1920 0014 5399')"))
+    pg.fill("#s_account", "19-2000145399/0800"); pg.wait_for_timeout(100)
+    sp = pg.evaluate(f + ".spayd(1453614)")
+    check("QR: text platby (SPAYD) s účtem, částkou, VS, splatností", sp and sp.startswith("SPD*1.0*ACC:CZ6508000000192000145399*AM:14536.14*CC:CZK*X-VS:") and "*DT:" in sp and "*MSG:Faktura " in sp, sp)
+    check("QR: v UI je potvrzení", "bude QR platba" in pg.inner_text("#qrNote"))
+    with pg.expect_download() as dl: pg.click("#download")
+    path = os.path.join(SHOTS, "platce-qr.pdf"); dl.value.save_as(path)
+    big = os.path.getsize(path)
+    pg.select_option("#i_pay", "Hotově"); pg.wait_for_timeout(100)
+    check("QR: při platbě hotově se nepřidá", pg.evaluate(f + ".spayd(1453614)") is None and "jen při úhradě převodem" in pg.inner_text("#qrNote"))
+    with pg.expect_download() as dl: pg.click("#download")
+    p2 = os.path.join(SHOTS, "platce-hotove.pdf"); dl.value.save_as(p2)
+    check("QR: PDF s QR je větší než bez něj (QR je v PDF)", big > os.path.getsize(p2) + 2000, f"{big} vs {os.path.getsize(p2)}")
+    pg.select_option("#i_pay", "Převodem")
+
     # --- uložení v prohlížeči ---
     pg.reload(); pg.wait_for_timeout(800)
     check("údaje dodavatele zůstaly v prohlížeči", pg.input_value("#s_name") == "Karel Špecián" and pg.is_checked("#s_vat"))

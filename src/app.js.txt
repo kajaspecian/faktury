@@ -28,6 +28,46 @@
     return c === Number(v[7]);
   }
 
+  /* ---------- QR platba (SPAYD, standard ČBA) ---------- */
+  // české číslo účtu: [předčíslí-]číslo/kód banky, kontrola váhami mod 11
+  function czAccountOk(part, len) {
+    if (!part) return true;
+    const w = [6, 3, 7, 9, 10, 5, 8, 4, 2, 1].slice(-len);
+    const d = part.padStart(len, "0").split("").map(Number);
+    return d.reduce((a, x, i) => a + x * w[i], 0) % 11 === 0;
+  }
+  function mod97(str) { let r = 0; for (const ch of str) r = (r * 10 + Number(ch)) % 97; return r; }
+  function accountToIban(acc) {
+    const m = String(acc || "").replace(/\s/g, "").match(/^(?:(\d{1,6})-)?(\d{2,10})\/(\d{4})$/);
+    if (!m) return null;
+    const [, pre = "", num, bank] = m;
+    if (!czAccountOk(pre, 6) || !czAccountOk(num, 10)) return null;
+    const bban = bank + pre.padStart(6, "0") + num.padStart(10, "0");
+    const check = String(98 - mod97(bban + "123500")).padStart(2, "0"); // CZ = 12 35, + "00"
+    return "CZ" + check + bban;
+  }
+  function ibanOk(iban) {
+    const v = String(iban || "").replace(/\s/g, "").toUpperCase();
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return false;
+    const r = (v.slice(4) + v.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+    return mod97(r) === 1;
+  }
+  const ascii = (t, max) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 .,\-\/]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  // Vrátí text pro QR platbu, nebo null (když není převod, účet nebo částka)
+  function spayd(total) {
+    if ($("i_pay").value !== "Převodem" || total <= 0) return null;
+    const ibanIn = $("s_iban").value.replace(/\s/g, "").toUpperCase();
+    const iban = ibanIn ? (ibanOk(ibanIn) ? ibanIn : null) : accountToIban($("s_account").value);
+    if (!iban) return null;
+    const parts = ["SPD*1.0", "ACC:" + iban, "AM:" + (total / 100).toFixed(2), "CC:CZK"];
+    const vs = $("i_vs").value.replace(/\D/g, "").slice(0, 10); if (vs) parts.push("X-VS:" + vs);
+    const ks = $("i_ks").value.replace(/\D/g, "").slice(0, 10); if (ks) parts.push("X-KS:" + ks);
+    if ($("i_due").value) parts.push("DT:" + $("i_due").value.replace(/-/g, ""));
+    const rn = ascii($("s_name").value, 35); if (rn) parts.push("RN:" + rn);
+    parts.push("MSG:" + ascii("Faktura " + $("i_number").value, 60));
+    return parts.join("*");
+  }
+
   /* ---------- úložiště ---------- */
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } }
   function store(patch) { try { localStorage.setItem(KEY, JSON.stringify({ ...load(), ...patch })); } catch { /* soukromé okno */ } }
@@ -101,6 +141,11 @@
       ? `<span class="t">Základ</span><span class="v">${money(c.base)}</span>` + c.recap.filter((x) => x.rate > 0).map((x) => `<span class="t">DPH ${x.rate} %</span><span class="v">${money(x.tax)}</span>`).join("")
       : "") + `<span class="t total">Celkem k úhradě</span><span class="v total">${money(c.total)}</span>`;
     for (const id of ["s_ico", "c_ico"]) $(id).classList.toggle("bad", !icoOk($(id).value.trim()));
+    const acc = $("s_account").value.trim(), ib = $("s_iban").value.trim();
+    $("s_account").classList.toggle("bad", !!acc && !ib && !accountToIban(acc));
+    $("s_iban").classList.toggle("bad", !!ib && !ibanOk(ib));
+    $("qrNote").textContent = $("i_pay").value !== "Převodem" ? "QR platba se přidá jen při úhradě převodem."
+      : spayd(c.total || 1) ? "Na faktuře bude QR platba (účet, částka, VS, splatnost)." : "Pro QR platbu vyplňte platné číslo účtu (nebo IBAN).";
   }
 
   /* ---------- kontrola před stažením ---------- */
@@ -161,6 +206,7 @@
       for (const x of c.recap) sumRows.push([`Základ ${x.rate} %`, money(x.base)], ...(x.rate > 0 ? [[`DPH ${x.rate} %`, money(x.tax)]] : []));
     }
     const contact = [s("s_email"), s("s_phone")].filter(Boolean).join("   ");
+    const qr = spayd(c.total);
     return {
       pageSize: "A4", pageMargins: [48, 48, 48, 60],
       info: { title: `${title} ${s("i_number")}`, author: s("s_name"), creator: "faktury.specai.cz" },
@@ -185,8 +231,10 @@
         { columns: [{ stack: party("Dodavatel", "s_"), width: "*" }, { stack: party("Odběratel", "c_"), width: "*" }], columnGap: 32 },
         ...(s("s_register") ? [{ text: s("s_register"), fontSize: 8, color: "#6b6f76", margin: [0, 6, 0, 0] }] : []),
         ...(!c.vat ? [{ text: "Nejsem plátce DPH.", fontSize: 8.5, margin: [0, 4, 0, 0] }] : []),
-        { table: { widths: ["auto", "*"], body: pay.map(([a, b]) => [{ text: a, color: "#6b6f76" }, { text: b, bold: a === "Datum splatnosti" || a === "Variabilní symbol" }]) },
-          layout: "noBorders", margin: [0, 18, 0, 18] },
+        { columns: [
+          { table: { widths: ["auto", "*"], body: pay.map(([a, b]) => [{ text: a, color: "#6b6f76" }, { text: b, bold: a === "Datum splatnosti" || a === "Variabilní symbol" }]) }, layout: "noBorders", width: "*" },
+          ...(qr ? [{ width: 110, stack: [{ qr, fit: 104, eccLevel: "M", margin: [0, 0, 0, 3] }, { text: "QR platba", fontSize: 7.5, color: "#6b6f76", alignment: "center" }] }] : []),
+        ], margin: [0, 18, 0, 18] },
         { table: { headerRows: 1, widths: c.vat ? ["*", 70, 80, 36, 80] : ["*", 70, 80, 90], body },
           layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i) => (i === 1 ? "#1b1c1f" : "#c9ccd1"), paddingTop: () => 5, paddingBottom: () => 5, paddingLeft: (i) => (i === 0 ? 0 : 6), paddingRight: (i, n) => (i === n.table.widths.length - 1 ? 0 : 6) } },
         { columns: [{ text: "", width: "*" }, { width: 230, table: { widths: ["*", "auto"], body: [
@@ -251,5 +299,5 @@
   });
 
   // pro testy
-  window.__faktury = { compute, icoOk, buildDoc };
+  window.__faktury = { compute, icoOk, buildDoc, accountToIban, ibanOk, spayd };
 })();
