@@ -6,6 +6,8 @@
   const KEY = "specai.faktury.v1";
   const SUPPLIER = ["s_name", "s_ico", "s_dic", "s_street", "s_zip", "s_city", "s_account", "s_iban", "s_email", "s_phone", "s_register"];
   const RATES = [21, 12, 0];
+  // Logo SpecAI (hledáček) pro patičku PDF – tmavé rohy pro bílý papír, limetkový čtverec
+  const SPECAI_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38"><path d="M2 12V2h10M26 2h10v10M36 26v10H26M12 36H2V26" fill="none" stroke="#1b1c1f" stroke-width="2.5"/><rect x="13" y="13" width="12" height="12" fill="#D4FF3A"/></svg>';
 
   /* ---------- čísla a data ---------- */
   const nf2 = new Intl.NumberFormat("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -169,8 +171,9 @@
       },
       footer: (page, pages) => ({
         columns: [
-          { text: "Vytvořeno zdarma na faktury.specai.cz", fontSize: 7, color: "#9a9ea5" },
-          { text: `${page} / ${pages}`, alignment: "right", fontSize: 7, color: "#9a9ea5" },
+          { svg: SPECAI_LOGO, width: 11, link: "https://specai.cz/" },
+          { text: [{ text: "Vytvořeno pomocí nástroje " }, { text: "specai.cz", bold: true, color: "#1b1c1f" }], link: "https://specai.cz/", fontSize: 7.5, color: "#6b6f76", margin: [6, 1.5, 0, 0], width: "*" },
+          { text: `${page} / ${pages}`, alignment: "right", fontSize: 7, color: "#9a9ea5", margin: [0, 1.5, 0, 0], width: 40 },
         ], margin: [48, 20, 48, 0],
       }),
       content: [

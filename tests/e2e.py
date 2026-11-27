@@ -54,7 +54,9 @@ with sync_playwright() as p:
     check("PDF: celkem 12 124,90 Kč", "12 124,90 Kč" in t)
     check("PDF: zápis v rejstříku, účet, IČO", "živnostenském rejstříku" in t and "123456789/0100" in t and "IČO: 27074358" in t)
     check("PDF: datum splatnosti a VS", "Datum splatnosti" in t and "Variabilní symbol" in t)
-    check("PDF: patička faktury.specai.cz", "faktury.specai.cz" in t)
+    check("PDF: patička „Vytvořeno pomocí nástroje specai.cz“", "Vytvořeno pomocí nástroje specai.cz" in t)
+    annots = [a.get_object() for pg_ in PdfReader(path).pages for a in (pg_.get("/Annots") or [])]
+    check("PDF: patička odkazuje na https://specai.cz/", any((a.get("/A") or {}).get("/URI") == "https://specai.cz/" for a in annots))
 
     # --- plátce DPH ---
     pg.check("#s_vat"); pg.fill("#s_dic", "CZ27074358")
