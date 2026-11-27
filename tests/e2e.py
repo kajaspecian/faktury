@@ -19,10 +19,10 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
     pg = ctx.new_page(); errs = []; foreign = []
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
-    pg.on("request", lambda r: foreign.append(r.url) if not r.url.startswith((B, "https://ucet.specai.cz/kit/", "data:")) else None)
+    pg.on("request", lambda r: foreign.append(r.url) if not r.url.startswith((B, "https://ucet.specai.cz/kit/", "data:", "https://static.cloudflareinsights.com/", "https://cloudflareinsights.com/")) else None)
     r = pg.goto(B + "/"); pg.wait_for_timeout(800)
     h = r.headers
-    check("CSP: skripty jen z vlastní domény", "script-src 'self'" in h.get("content-security-policy", ""))
+    check("CSP: skripty jen z vlastní domény (+ analytika Cloudflare)", "script-src 'self' https://static.cloudflareinsights.com;" in h.get("content-security-policy", ""))
     check("nejde vložit do cizí stránky", h.get("x-frame-options") == "DENY")
     check("jedno limetkové tlačítko", pg.locator("button.primary").count() == 1)
     check("navržené číslo faktury RRRRnnn", re.fullmatch(r"20\d{2}001", pg.input_value("#i_number")) is not None, pg.input_value("#i_number"))
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     check("„Smazat moje uložené údaje“ opravdu smaže", pg.input_value("#s_name") == "" and pg.evaluate("localStorage.getItem('specai.faktury.v1')") is None)
 
     check("reklama: odkaz Kontaktovat na specai.cz", pg.locator('a[href="https://specai.cz/#kontakt"]').count() >= 1)
-    check("žádné požadavky na cizí servery (jen vlastní doména a písma SpecAI)", not foreign, ", ".join(foreign[:3]))
+    check("žádné požadavky na cizí servery (jen vlastní doména, písma SpecAI, analytika Cloudflare)", not foreign, ", ".join(foreign[:3]))
     check("žádné chyby v konzoli", not errs, "; ".join(errs[:3]))
     m = b.new_page(viewport={"width": 390, "height": 844}); m.goto(B + "/"); m.wait_for_timeout(600)
     m.screenshot(path=os.path.join(SHOTS, "02-mobil.png"), full_page=True)

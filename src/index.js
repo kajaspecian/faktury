@@ -10,7 +10,8 @@ const SEC = {
   "x-frame-options": "DENY",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://ucet.specai.cz; font-src https://ucet.specai.cz; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+// Cloudflare Web Analytics (zapnuté na zóně, bez cookies, měří jen návštěvy – data formuláře neodcházejí) je povolené.
+const CSP = "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://ucet.specai.cz; font-src https://ucet.specai.cz; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
 
 const FILES = {
   "/": [HTML, "text/html; charset=utf-8", "no-cache"],
