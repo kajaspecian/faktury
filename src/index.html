@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Crect width='38' height='38' fill='%230B0C0E'/%3E%3Cpath d='M2 12V2h10M26 2h10v10M36 26v10H26M12 36H2V26' fill='none' stroke='%23EDEEF0' stroke-width='2.5'/%3E%3Crect x='13' y='13' width='12' height='12' fill='%23D4FF3A'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://ucet.specai.cz/kit/v1/specai.css">
 <style>
-  /* SpecAI „Hledáček“: tmavé pozadí, rohy 2 px, bez stínů a přechodů, jedno limetkové tlačítko */
+  /* SpecAI „Hledáček“: tmavé pozadí, rohy 2 px, bez stínů a přechodů, limetková pro hlavní akce */
   :root {
     --bg: #0B0C0E; --card: #15171B; --ink: #EDEEF0; --muted: #A3A8B0; --line: #2A2D33;
     --lime: #D4FF3A; --on-lime: #0B0C0E; --ok: #3DDC97; --warn: #FFB020; --err: #FF5A4E; --r: 2px; color-scheme: dark;
@@ -23,6 +23,16 @@
   .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--display); font-stretch: 120%; font-weight: 700; font-size: 17px; }
   .brand small { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--muted); font-stretch: 100%; }
   .top .btn { font-size: 13px; padding: 7px 12px; }
+  .top .btn.lime { background: var(--lime); color: var(--on-lime); border-color: var(--lime); }
+  .top .btn.lime:hover { background: #E2FF7A; border-color: #E2FF7A; }
+  /* textura z webu specai.cz: mřížka 24 px + jezdící limetková linka */
+  .hero { position: relative; overflow: hidden; margin: 0 0 28px; padding: 30px 26px 26px; border: 1px solid var(--line); border-radius: var(--r);
+    background-image: linear-gradient(#1C1F24 1px, transparent 1px), linear-gradient(90deg, #1C1F24 1px, transparent 1px); background-size: 24px 24px; }
+  .hero > * { position: relative; z-index: 1; }
+  .hero::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--lime); opacity: .55; animation: scan 7s linear infinite; }
+  @keyframes scan { from { top: 0; } to { top: 100%; } }
+  @keyframes scanx { from { left: 0; } to { left: 100%; } }
+  .hero .privacy { margin: 0; }
   h1 { font-family: var(--display); font-stretch: 115%; font-weight: 700; font-size: 34px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.01em; }
   .lead { color: var(--muted); margin: 0 0 6px; max-width: 64ch; }
   .privacy { font: 12px var(--mono); color: var(--muted); margin: 0 0 24px; }
@@ -69,11 +79,17 @@
   .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
   .msg { font-size: 14px; min-height: 1.4em; }
   .msg.err { color: var(--err); } .msg.ok { color: var(--ok); }
-  .ad { border: 1px solid var(--ink); border-radius: var(--r); padding: 26px; margin-top: 40px; display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center; }
+  .ad { position: relative; overflow: hidden; border: 1px solid var(--lime); border-radius: var(--r); padding: 26px; margin-top: 40px;
+    background-image: linear-gradient(#1C1F24 1px, transparent 1px), linear-gradient(90deg, #1C1F24 1px, transparent 1px); background-size: 24px 24px; background-color: var(--bg); display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center; }
   .ad h2 { font-family: var(--display); font-stretch: 115%; font-size: 22px; margin: 0 0 8px; }
   .ad p { margin: 0; color: var(--muted); max-width: 60ch; }
   .ad ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+  .ad > * { position: relative; z-index: 1; }
+  .ad::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--lime); opacity: .5; animation: scanx 6s linear infinite; }
+  .ad .btn { border-color: var(--lime); color: var(--lime); background: var(--bg); }
+  .ad .btn:hover { background: var(--lime); color: var(--on-lime); }
   @media (max-width: 640px) { .ad { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .hero::after, .ad::after { animation: none; display: none; } }
   footer { margin-top: 28px; font: 12px var(--mono); color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .hidden { display: none !important; }
 </style>
@@ -82,12 +98,14 @@
 <main>
   <header class="top">
     <a class="brand" href="https://specai.cz/" title="SpecAI – web"><svg viewBox="0 0 38 38" width="28" height="28" aria-hidden="true"><path d="M2 12V2h10M26 2h10v10M36 26v10H26M12 36H2V26" fill="none" stroke="#EDEEF0" stroke-width="2.5"/><rect x="13" y="13" width="12" height="12" fill="#D4FF3A"/></svg><span>SpecAI <small>faktury</small></span></a>
-    <a class="btn" href="https://specai.cz/#kontakt">Chci to pro svou firmu</a>
+    <a class="btn lime" href="https://specai.cz/#kontakt">Chci to pro svou firmu</a>
   </header>
 
+  <div class="hero">
   <h1>Faktura do minuty, zdarma</h1>
   <p class="lead">Vyplňte údaje a stáhněte fakturu v PDF. Pro plátce i neplátce DPH. Bez registrace.</p>
   <p class="privacy"><b>●</b> Údaje se neodesílají na žádný server. Zůstávají jen ve vašem prohlížeči.</p>
+  </div>
 
   <section class="card">
     <h2><span class="step">1</span> Dodavatel (vy)</h2>
